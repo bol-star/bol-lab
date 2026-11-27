@@ -2,7 +2,7 @@
 
 초등 수학 입체도형 수업에서 태블릿으로 쓰는 도구입니다. 로그인 없이 링크만으로 열립니다.
 
-**바로 열기:** https://bolttagii-star.github.io/bol-lab/
+**바로 열기:** https://bol-star.github.io/bol-lab/
 
 ## 할 수 있는 것
 
@@ -24,7 +24,7 @@
 | 직육면체 만들기 | `#make-box` |
 | 정육면체 만들기 | `#make-cube` |
 
-예: https://bolttagii-star.github.io/bol-lab/#make-box
+예: https://bol-star.github.io/bol-lab/#make-box
 
 ## 파일
 
