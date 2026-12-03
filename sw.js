@@ -1,7 +1,7 @@
 /* 직육면체 실험실: 한 번 열면 인터넷이 약해도 열리도록 파일을 보관해요.
    화면(index.html)은 늘 새로 받아 오고, 안 될 때만 보관본을 써요. */
-const CACHE = 'bol-lab-v1';
-const CORE = ['./', './index.html', './manifest.webmanifest',
+const CACHE = 'bol-lab-v2';
+const CORE = ['./', './index.html',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
