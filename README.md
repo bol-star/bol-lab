@@ -2,7 +2,9 @@
 
 초등 수학 직육면체·정육면체 수업에서 태블릿으로 쓰는 도구입니다. 로그인 없이 링크만으로 열리고, 태블릿 바탕화면에 바로가기를 만들어 쓸 수 있습니다.
 
-**바로 열기:** https://bol-star.github.io/bol-lab/
+**바로 열기:** https://bol-lab.vercel.app/
+
+(예비 주소: https://bol-star.github.io/bol-lab/ · 이 저장소에 올리면 두 주소 모두 자동으로 바뀝니다.)
 
 ## 할 수 있는 것
 
@@ -41,7 +43,7 @@
 | 전개도 우봉고 | `#ubongo` |
 | 전개도 블로커스 | `#blokus` |
 
-예: https://bol-star.github.io/bol-lab/#ubongo
+예: https://bol-lab.vercel.app/#ubongo
 
 ## 파일
 
