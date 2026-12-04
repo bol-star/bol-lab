@@ -1091,7 +1091,7 @@ $('#npClose').onclick=()=>{$('#netpick').hidden=true};
 $('#netpick').addEventListener('click',e=>{if(e.target.id==='netpick'){$('#netpick').hidden=true;return}const b=e.target.closest('[data-ni]');if(!b)return;st.netIdx=+b.dataset.ni;setNet(true);$('#netpick').hidden=true;renderBar();need()});
 if(st.bkSetup)bk.setup=st.bkSetup;
 /* ---------- 바탕화면 바로가기 안내 + 전체 화면 ---------- */
-const KID_URL='https://bol-star.github.io/bol-lab/',isSite=!!window.__SITE;
+const KID_URL='https://bol-star.github.io/bol-lab/',CLAUDE_URL='https://claude.ai/artifact/Dj8Nyv48QaQ1g6i9treyLf',isSite=!!window.__SITE;
 const fsOn=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const dmode=m=>{try{return matchMedia('(display-mode: '+m+')').matches}catch(e){return false}};
 const inApp=()=>dmode('standalone')||dmode('fullscreen')||navigator.standalone===true;
@@ -1107,9 +1107,8 @@ const SC={
 };
 const myKey=isIOS?'ios':/SamsungBrowser/.test(ua)?'sam':/Whale/.test(ua)?'whale':/CrOS/.test(ua)?'cros':isAnd?'chrome':/Windows/.test(ua)?'win':null;
 const scHTML=(k,big)=>`<div class="sc${big?' me':''}"><p class="sc-n">${SC[k][0]}</p><ol>${SC[k][1].map(t=>`<li>${t}</li>`).join('')}</ol></div>`;
-function scOpen(){const url=isSite?location.origin+location.pathname:KID_URL;
-  $('#ipWhere').innerHTML=!isSite?`여기는 선생님 작업용 주소예요. 바로가기는 <b>아이들용 주소</b>에서 만들어 주세요.<br><a class="golink" href="${KID_URL}" target="_blank" rel="noopener">아이들용 주소 열기 (bol-star.github.io/bol-lab)</a>`
-    :inAppBrowser?`카카오톡·네이버 같은 앱 안에서 열린 화면에서는 바로가기를 만들 수 없어요. <b>「주소 복사하기」</b>를 누른 뒤 Chrome·Safari·삼성 인터넷 주소창에 붙여 넣어 열어 주세요.`+(isKakao||isAnd?`<br><button class="golink" id="ipExt">다른 브라우저로 열기</button>`:'')
+function scOpen(){const url=isSite?location.origin+location.pathname:CLAUDE_URL;
+  $('#ipWhere').innerHTML=inAppBrowser?`카카오톡·네이버 같은 앱 안에서 열린 화면에서는 바로가기를 만들 수 없어요. <b>「주소 복사하기」</b>를 누른 뒤 Chrome·Safari·삼성 인터넷 주소창에 붙여 넣어 열어 주세요.`+(isSite&&(isKakao||isAnd)?`<br><button class="golink" id="ipExt">다른 브라우저로 열기</button>`:'')
     :myKey?`이 태블릿에서는 아래 순서대로 하면 바탕화면(홈 화면)에 <b>직육면체 실험실</b> 아이콘이 생겨요.`:`쓰는 기기에 맞는 방법을 아래에서 골라 주세요.`;
   $('#ipSteps').innerHTML=myKey&&!inAppBrowser?scHTML(myKey,true):'';
   $('#ipOther').innerHTML=Object.keys(SC).filter(k=>k!==myKey||inAppBrowser).map(k=>scHTML(k,false)).join('');
@@ -1122,7 +1121,7 @@ function fsSync(){const b=$('#fsBtn');$('#fsLbl').innerHTML=fsOn()?'전체 화�
 function fsFail(){note('이 브라우저에서는 전체 화면이 안 돼요. 바탕화면 바로가기로 열면 화면을 더 넓게 써요.')}
 $('#fsBtn').onclick=()=>{const d=document,el=d.documentElement;try{if(fsOn()){(d.exitFullscreen||d.webkitExitFullscreen).call(d)}else{const f=el.requestFullscreen||el.webkitRequestFullscreen;if(!f)throw 0;const r=f.call(el);if(r&&r.catch)r.catch(fsFail)}}catch(e){fsFail()}};
 ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{fsSync();need()}));
-$('#scBtn').onclick=scOpen;$('#ipCopy').onclick=()=>copyText($('#ipCopy').dataset.url||KID_URL);
+$('#scBtn').onclick=scOpen;$('#ipCopy').onclick=()=>copyText($('#ipCopy').dataset.url||(isSite?KID_URL:CLAUDE_URL));
 $('#ipClose').onclick=()=>{$('#ipanel').hidden=true};
 $('#ipanel').addEventListener('click',e=>{if(e.target.id==='ipanel')$('#ipanel').hidden=true});
 fsSync();
