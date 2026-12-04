@@ -1,6 +1,6 @@
-/* 직육면체 실험실: 한 번 열면 인터넷이 약해도 열리도록 파일을 보관해요.
-   화면(index.html)은 늘 새로 받아 오고, 안 될 때만 보관본을 써요. */
-const CACHE = 'bol-lab-v2';
+/* 직육면체 실험실: 한 번 열었던 태블릿은 학교 인터넷이 불안해도 바로 열리도록 파일을 보관해요.
+   화면은 보관본을 먼저 보여 주고, 뒤에서 새 버전을 받아 두었다가 다음에 열 때 바꿔요. */
+const CACHE = 'bol-lab-v3';
 const CORE = ['./', './index.html',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
@@ -14,25 +14,31 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
+function refresh(req, key) {
+  return fetch(req).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key || req, copy)); }
+    return res;
+  });
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req)
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return res; })
-      .catch(() => caches.match('./index.html')));
+    e.respondWith(caches.match('./index.html').then(hit => {
+      const net = refresh(req, './index.html');
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    }));
     return;
   }
 
-  const fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (url.origin !== self.location.origin && !fonts) return;
   e.respondWith(caches.match(req).then(hit => {
-    const net = fetch(req).then(res => {
-      if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    }).catch(() => hit);
-    return hit || net;
+    const net = refresh(req);
+    if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+    return net;
   }));
 });
