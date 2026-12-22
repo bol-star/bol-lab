@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>평가 로그인 카드 만들기</title>
+<meta name="claude:search" content="학생 명부 엑셀을 넣으면 이름, 학년, 반, 번호, 패스워드와 QR코드가 든 카드를 A4 세로 한 장에 10명씩 배치해 PDF로 저장하는 교사용 도구. 왼쪽에서 명단과 QR을 정하고 오른쪽 분홍 물방울 바탕 위 파스텔색 A4 미리보기로 확인한다. 로그인 카드, 계정 쪽지, 패스워드 배부표 생성기.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 포스터와 같은 분홍 구름, 크림 종이, 둥근 글씨 */
+:root{color-scheme:light dark;--bg:light-dark(#fffaf3,#1f171c);--ink:light-dark(#22161a,#f6e9eb);--sub:light-dark(#6b565b,#c5adb2);--line:light-dark(#f0d3d6,#54393f);--field:light-dark(#ffd3da,#4a2832);--hot:light-dark(#c23a57,#ff9db0);--btn:light-dark(#c23a57,#ff9db0);--btnink:light-dark(#fff,#22161a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);min-height:100vh}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{padding:28px 24px 32px}
+h1,h2,.b,.drop b,#stat{font-family:Jua,"Noto Sans KR","Noto Sans CJK KR",sans-serif;font-weight:400!important}
+h1{font-size:38px;line-height:1.1;margin:0 0 8px;color:var(--hot)}
+h2{font-size:21px;margin:0 0 10px}
+p{margin:0}.sub{color:var(--sub);font-size:14px}
+section{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:2px solid var(--hot);border-radius:99px;color:var(--hot);background:none;font-weight:700;cursor:pointer}
+.b:hover{background:color-mix(in srgb,var(--field) 35%,transparent)}
+.b:disabled{opacity:.4;cursor:default}
+.main{width:100%;min-height:54px;background:var(--btn);color:var(--btnink);font-size:21px}
+.main:hover{background:light-dark(#a42c47,#ffb9c7)}
+.drop{display:grid;gap:2px;justify-items:center;text-align:center;border:2.5px dashed var(--hot);border-radius:20px;background:color-mix(in srgb,var(--field) 28%,transparent);padding:20px 12px;cursor:pointer}
+.drop:hover,.drop.on{background:color-mix(in srgb,var(--field) 40%,transparent)}
+.drop b{font-size:20px;color:var(--hot)}
+.vh{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.drop:focus-within,.b:focus-within{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:500;margin-top:12px}
+input[type=text],select{width:100%;min-height:44px;padding:8px 10px;font-size:16px;font-weight:400;border:2px solid var(--line);border-radius:12px;background:var(--bg)}
+label.c{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--hot);flex:none}
+.map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+#list{max-height:260px;overflow-y:auto;border:2px solid var(--line);border-radius:12px;padding:4px 10px}
+#warn{color:var(--hot);font-weight:500;font-size:14px;margin-top:10px;white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<div class="panel">
+  <h1>평가 로그인 카드 만들기</h1>
+  <p class="sub">명부는 이 브라우저 안에서만 처리되고, 어디에도 전송하거나 저장하지 않습니다.</p>
+
+  <section>
+    <h2>학생 명부</h2>
+    <label class="drop" id="drop"><input class="vh" type="file" id="xls" accept=".xlsx,.xls,.csv"><b>엑셀 파일 선택</b><span class="sub">또는 여기로 끌어다 놓기 (xlsx, xls, csv)</span></label>
+    <p id="stat" style="margin-top:10px;font-weight:700" aria-live="polite"></p>
+    <p id="warn" role="alert"></p>
+    <label class="f" id="sheetL" hidden>시트<select id="sheet"></select></label>
+    <details id="mapD"><summary>열 연결 바꾸기</summary><div class="map" id="map"></div></details>
+    <details><summary>인쇄할 학생 고르기</summary>
+      <div class="row" style="margin:0 0 8px"><button class="b" id="all">모두 선택</button><button class="b" id="none">모두 해제</button></div>
+      <div id="list"></div></details>
+  </section>
+
+  <section>
+    <h2>QR코드</h2>
+    <label class="f" style="margin-top:0">연결할 주소<input type="text" id="url" inputmode="url" spellcheck="false" value="https://cbe.inaea.re.kr/stuexesys/login/"></label>
+    <div class="row"><label class="b"><input class="vh" type="file" id="qrimg" accept="image/*">QR 이미지에서 가져오기</label></div>
+    <p class="sub" id="qrmsg" style="margin-top:8px" aria-live="polite">포스터나 캡처 이미지를 넣으면 배경은 버리고 QR만 새로 그립니다.</p>
+  </section>
+
+  <section>
+    <h2>카드 모양</h2>
+    <label class="f" style="margin-top:0">A4 세로 한 장에<select id="per"><option value="8">8명</option><option value="10" selected>10명</option><option value="12">12명</option></select></label>
+    <label class="f">카드 색<select id="look"><option value="mix">알록달록</option><option value="pink">분홍</option><option value="yellow">노랑</option><option value="mint">민트</option><option value="sky">하늘</option><option value="lilac">보라</option><option value="mono">흑백 (잉크 절약)</option></select></label>
+    <label class="f">카드 위 제목 (선택)<input type="text" id="title" maxlength="24" placeholder="예: 5학년 총괄평가"></label>
+    <div style="margin-top:8px"><label class="c"><input type="checkbox" id="showurl">QR 아래에 주소도 적기</label>
+    <label class="c"><input type="checkbox" id="split" checked>반이 바뀌면 새 장에서 시작</label></div>
+  </section>
+</div>
+
+<style>
+.stage{background:radial-gradient(circle,light-dark(#ffe6ea,#573240) 0 7px,transparent 7.5px) 0 0/44px 44px,radial-gradient(circle,light-dark(#ffe6ea,#573240) 0 7px,transparent 7.5px) 22px 22px/44px 44px,var(--field);padding:24px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.bar{width:100%;max-width:660px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.bar .main{flex:1 1 220px;width:auto}
+.stage .b:not(.main){background:var(--bg)}
+.stage canvas{width:100%;max-width:660px;aspect-ratio:210/297;background:#fff;display:block;border-radius:6px;box-shadow:0 14px 34px #9b3b5040}
+.pg{display:flex;gap:8px;align-items:center}
+#pn{min-width:64px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+@media(min-width:861px){.stage .in{position:sticky;top:24px}}
+.in{width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
+@media(max-width:600px){.stage{padding:16px}}
+#msg:empty{display:none}
+#imgs{width:100%;max-width:660px;display:grid;gap:16px}#imgs img{width:100%;display:block;border-radius:6px;-webkit-touch-callout:default}
+</style>
+<div class="stage"><div class="in">
+  <div class="bar"><button class="b main" id="save">PDF 저장</button>
+  <div class="pg"><button class="b" id="prev" aria-label="이전 장">이전</button><span id="pn"></span><button class="b" id="next" aria-label="다음 장">다음</button></div></div>
+  <p id="msg" aria-live="polite" style="font-weight:500;background:var(--bg);border-radius:18px;padding:4px 16px">지금 보이는 명단은 가상의 예시입니다. 명부를 넣으면 바뀝니다.</p>
+  <canvas id="cv" role="img" aria-label="A4 카드 미리보기"></canvas>
+  <div id="imgs" hidden></div>
+</div></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const CARD='Jua,"Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
+const FIELDS=[
+  ['name','이름',/^(이름|성명|학생명|학생이름|name)$/i],
+  ['grade','학년',/^(학년|grade)$/i],
+  ['cls','반',/^(반|학급|반명|class)$/i],
+  ['no','번호',/^(번호|출석번호|no\.?|number)$/i],
+  ['pw','패스워드',/^(패스워드|비밀번호|비번|암호|password|pw|pass)$/i]];
+let book=null, rows=[], head=0, map={}, people=[], page=0, fileName='', sample=true;
+
+/* 가상의 예시 명단 */
+people='김하늘 이바다 박노을 최구름 정이슬 강보람 조아라 윤새봄 임한별 한누리'.split(' ').map((name,i)=>({name,grade:'5학년',cls:'1반',no:i+1+'번',pw:String(10234+i*7919),on:true}));
+
+/* ---------- 명부 읽기 ---------- */
+const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
+const suffix=(v,s)=>/^\d+$/.test(v)?v+s:v;
+
+async function openBook(file){
+  const buf=await file.arrayBuffer();
+  if(/\.csv$/i.test(file.name)){
+    let t; try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{t=new TextDecoder('euc-kr').decode(buf)}
+    book=XLSX.read(t,{type:'string',raw:true});           // raw: 앞자리 0 보존
+  }else book=XLSX.read(buf,{type:'array'});
+  fileName=file.name.replace(/\.[^.]+$/,'');
+  const names=book.SheetNames;
+  $('sheet').replaceChildren(...names.map((n,i)=>new Option(n,i)));
+  $('sheetL').hidden=names.length<2;
+  let first=0; names.some((n,i)=>{loadSheet(i);first=i;return map.name>=0&&map.pw>=0})||(loadSheet(0),first=0);
+  $('sheet').value=first;
+}
+function loadSheet(i){
+  const ws=book.Sheets[book.SheetNames[i]];
+  for(const k in ws){const c=ws[k];if(k[0]!=='!'&&c.t==='n'&&/E\+/i.test(c.w||''))c.w=String(c.v)} // 긴 숫자 지수표기 방지
+  rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+  let best=-1; head=0;
+  rows.slice(0,20).forEach((r,ri)=>{const n=FIELDS.filter(f=>r.some(c=>f[2].test(clean(c).replace(/ /g,'')))).length;if(n>best){best=n;head=ri}});
+  map={}; for(const [k,,re] of FIELDS) map[k]=(rows[head]||[]).findIndex(c=>re.test(clean(c).replace(/ /g,'')));
+  drawMap(); build();
+}
+function drawMap(){
+  const h=rows[head]||[];
+  $('map').replaceChildren(...FIELDS.map(([k,ko])=>{
+    const l=document.createElement('label');l.className='f';l.textContent=ko;
+    const s=document.createElement('select');s.id='m-'+k;
+    s.append(new Option('없음',-1),...h.map((c,i)=>new Option(clean(c)||XLSX.utils.encode_col(i)+'열',i)));
+    s.value=map[k];s.onchange=()=>{map[k]=+s.value;build()};l.append(s);return l}));
+  $('mapD').open=map.name<0||map.pw<0;
+}
+function build(){
+  const g=(r,k)=>map[k]<0?'':clean(r[map[k]]);
+  people=rows.slice(head+1).map(r=>({name:g(r,'name'),grade:suffix(g(r,'grade'),'학년'),cls:suffix(g(r,'cls'),'반'),no:suffix(g(r,'no'),'번'),pw:g(r,'pw'),on:true})).filter(p=>p.name||p.pw);
+  sample=false; page=0; $('msg').textContent=''; check(); drawList(); render();
+}
+function check(){
+  const w=[];
+  if(map.name<0||map.pw<0) w.push('이름 또는 패스워드 열을 찾지 못했습니다. 아래에서 열을 골라 주세요.');
+  else{
+    const nop=people.filter(p=>!p.pw).map(p=>p.name), non=people.filter(p=>!p.name).length;
+    if(nop.length) w.push(`패스워드가 비어 있는 학생 ${nop.length}명: ${nop.slice(0,5).join(', ')}${nop.length>5?' 외':''}`);
+    if(non) w.push(`이름이 비어 있는 줄 ${non}개`);
+    const seen={}; people.forEach(p=>{if(p.pw)(seen[p.pw]??=[]).push(p.name)});
+    const dup=Object.values(seen).filter(a=>a.length>1);
+    if(dup.length) w.push(`패스워드가 서로 같은 학생: ${dup.slice(0,3).map(a=>a.join('·')).join(', ')}${dup.length>3?' 외':''}`);
+    if(!people.length) w.push('학생이 없습니다. 다른 시트인지 확인해 주세요.');
+  }
+  $('warn').textContent=w.join('\n');
+}
+function drawList(){
+  $('list').replaceChildren(...people.map(p=>{
+    const l=document.createElement('label');l.className='c';
+    const c=document.createElement('input');c.type='checkbox';c.checked=p.on;c.onchange=()=>{p.on=c.checked;render()};
+    l.append(c,[p.grade,p.cls,p.no,p.name].filter(Boolean).join(' '));return l}));
+}
+
+/* ---------- 쪽 나누기 ---------- */
+function pages(){
+  people.forEach((p,i)=>p.idx=i);const per=+$('per').value,out=[];let cur=null,key=null;
+  for(const p of people.filter(p=>p.on)){
+    const k=p.grade+'|'+p.cls;
+    if(!cur||cur.length>=per||($('split').checked&&k!==key)){cur=[];out.push(cur)}
+    key=k;cur.push(p);
+  }
+  return out;
+}
+
+/* ---------- 그리기: 단위 mm, k = 1mm당 픽셀 ---------- */
+function makeQR(){
+  const t=$('url').value.trim(); if(!t) return null;
+  const s=String.fromCharCode(...new TextEncoder().encode(t));
+  try{const q=qrcode(0,'M');q.addData(s,'Byte');q.make();return q}catch{return null}
+}
+// bg 바탕, puff 구름, main 진한 색, soft 테두리, pop 장식
+const THEMES={
+  pink:{bg:'#ffe9ec',puff:'#fff6f7',main:'#d9506b',soft:'#f7a9b6',pop:'#ffc94d'},
+  yellow:{bg:'#fff3cf',puff:'#fffbee',main:'#b86a00',soft:'#f6c65b',pop:'#f58ea0'},
+  mint:{bg:'#dcf5e8',puff:'#f3fcf7',main:'#1f8260',soft:'#8fd6b6',pop:'#ffc94d'},
+  sky:{bg:'#deeffd',puff:'#f4faff',main:'#2b6cb0',soft:'#97c6ee',pop:'#ffc94d'},
+  lilac:{bg:'#ece6fb',puff:'#f8f5ff',main:'#7350b8',soft:'#bfaaeb',pop:'#f9a3bd'},
+  mono:{bg:'#ffffff',puff:'#ffffff',main:'#222222',soft:'#222222',pop:'#ffffff'}};
+const MIX=['pink','sky','yellow','mint','lilac'];
+const INK='#2a2230';
+
+/* 작은 그림: 원점 중심, 한 변 약 10 */
+const ICONS=[
+  (c,t)=>{ // 별
+    c.beginPath();for(let i=0;i<10;i++){const r=i%2?2.5:5,a=-Math.PI/2+i*Math.PI/5;c.lineTo(r*Math.cos(a),r*Math.sin(a))}c.closePath();
+    c.lineJoin='round';c.lineWidth=1.4;c.strokeStyle=c.fillStyle=t.pop;c.fill();c.stroke();face(c,.3)},
+  (c,t)=>{ // 연필
+    c.rotate(.6);const b=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
+    c.fillStyle='#f58ea0';c.beginPath();c.roundRect(-1.8,-6,3.6,3,1.2);c.fill();
+    b(-1.8,-4.1,3.6,1,'#cfd4dc');b(-1.8,-3.1,3.6,6,'#ffc94d');b(-.6,-3.1,1.2,6,'#ffdc85');
+    c.fillStyle='#ffe6c4';c.beginPath();c.moveTo(-1.8,2.9);c.lineTo(1.8,2.9);c.lineTo(0,6.2);c.fill();
+    c.fillStyle=INK;c.beginPath();c.moveTo(-.65,5);c.lineTo(.65,5);c.lineTo(0,6.2);c.fill()},
+  (c,t)=>{ // 구름
+    c.fillStyle='#fff';c.strokeStyle=t.soft;c.lineWidth=1;
+    for(const s of [1,0]){c.beginPath();for(const [x,y,r] of [[-2.8,1,2.3],[0,-.8,3.1],[2.9,.9,2.4]]){c.moveTo(x+r,y);c.arc(x,y,r,0,7)}c.rect(-2.8,.6,5.7,2.6);s?c.stroke():c.fill()}
+    face(c,.6)},
+  (c,t)=>{ // 하트
+    c.fillStyle='#f58ea0';c.beginPath();c.moveTo(0,4.4);c.bezierCurveTo(-8,-1,-4,-6.4,0,-2.6);c.bezierCurveTo(4,-6.4,8,-1,0,4.4);c.fill();face(c,-.4)},
+  (c,t)=>{ // 새싹
+    c.strokeStyle='#4aa57d';c.lineWidth=1;c.lineCap='round';c.beginPath();c.moveTo(0,5);c.quadraticCurveTo(.3,2,0,-.4);c.stroke();
+    c.fillStyle='#6cc49b';for(const s of [-1,1]){c.beginPath();c.moveTo(0,0);c.bezierCurveTo(s*.6,-4.6,s*4,-5,s*5.4,-4.4);c.bezierCurveTo(s*5.4,-1,s*3,1,0,0);c.fill()}}
+];
+function face(c,y){c.fillStyle=INK;for(const x of [-1.2,1.2]){c.beginPath();c.arc(x,y,.42,0,7);c.fill()}
+  c.strokeStyle=INK;c.lineWidth=.35;c.lineCap='round';c.beginPath();c.arc(0,y+.35,.7,.35,Math.PI-.35);c.stroke()}
+
+function drawPage(ctx,list,k,qr){
+  const per=+$('per').value,W=210,H=297,mx=10,my=10,cols=2,rws=per/2,cw=(W-2*mx)/cols,ch=(H-2*my)/rws;
+  const look=$('look').value;
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,Math.round(W*k),Math.round(H*k));
+  ctx.setTransform(k,0,0,k,0,0);
+  const f=mm=>{ctx.font=`${mm}px ${CARD}`};
+  const text=(s,x,y,mm,max,col,al='left')=>{       // y = 글자 세로 중심, 넘치면 글자를 줄임
+    f(mm);const m=ctx.measureText(s).width;if(m>max){mm*=max/m;f(mm)}
+    ctx.fillStyle=col;ctx.textAlign=al;ctx.textBaseline='alphabetic';ctx.fillText(s,x,y+mm*.35);return Math.min(m,max)};
+  const box=(x,y,w,h,r,fill,st,lw)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(st){ctx.strokeStyle=st;ctx.lineWidth=lw;ctx.stroke()}};
+  const title=$('title').value.trim(), url=$('showurl').checked?$('url').value.trim().replace(/^https?:\/\//,''):'';
+  // 자르는 선: 학생이 있는 칸 둘레만
+  const used=Math.ceil(list.length/cols),odd=list.length%2,ln=(a,b,c,d)=>{ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke()};
+  ctx.strokeStyle='#b9b3bb';ctx.lineWidth=.18;ctx.setLineDash([1.4,1.4]);
+  for(let i=0;i<=used;i++) ln(mx,my+i*ch,i===used&&odd?mx+cw:W-mx,my+i*ch);
+  if(used){ln(mx,my,mx,my+used*ch);ln(mx+cw,my,mx+cw,my+used*ch);ln(W-mx,my,W-mx,my+(used-odd)*ch)}
+  ctx.setLineDash([]);
+
+  list.forEach((p,i)=>{
+    const n=p.idx??i, t=THEMES[look==='mix'?MIX[n%MIX.length]:look], mono=look==='mono';
+    const x=mx+(i%cols)*cw,y=my+Math.floor(i/cols)*ch,s=Math.min(1,ch/55.4),in_=1.8;
+    // 카드 바탕 + 아래쪽 구름
+    ctx.save();box(x+in_,y+in_,cw-2*in_,ch-2*in_,5,t.bg);ctx.clip();
+    if(!mono){ctx.fillStyle=t.puff;[[2,1,9],[15,3,8],[28,1,10],[43,4,9],[57,2,9],[71,3,10],[86,1,10]].forEach(([a,b,r])=>{ctx.beginPath();ctx.arc(x+a,y+ch+b,r*1.25,0,7);ctx.fill()})}
+    ctx.restore();
+    box(x+in_,y+in_,cw-2*in_,ch-2*in_,5,null,t.soft,.6);
+    const pad=6,top=title?6.5*s:0;
+    if(title) text(title,x+cw/2,y+in_+1.2+3.4*s,4.4*s,cw-16,t.main,'center');
+    const cy=y+top+(ch-top)/2;
+
+    // QR 흰 판
+    const cap=3.8*s, q=Math.min(38.5*s,ch-top-8-cap), qx=x+cw-pad+.6-q, qy=cy-(q+cap)/2+.2;
+    box(qx,qy,q,q,3,'#fff',t.soft,.7);
+    if(qr){const c=qr.getModuleCount(),m=Math.max(1,Math.floor((q*k)/(c+4.4))),ox=Math.round((qx+q/2)*k-m*c/2),oy=Math.round((qy+q/2)*k-m*c/2);
+      ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';
+      for(let r=0;r<c;r++)for(let j=0;j<c;j++)if(qr.isDark(r,j))ctx.fillRect(ox+j*m,oy+r*m,m,m);ctx.restore()}
+    text(url||'카메라로 찍어 접속해요',qx+q/2,qy+q+cap*.68,url?2.7:3*s,q+3,t.main,'center');
+
+    // 왼쪽: 소속 이름표 / 이름 / 패스워드 (전체 높이 42 기준)
+    const lx=x+pad,lw=qx-3.5-lx,z=Math.min(s,(ch-top-7.5)/42),t0=cy-21*z;
+    const who=[p.grade,p.cls,p.no].filter(Boolean).join(' ');
+    f(4.7*z);const ww=Math.min(lw,ctx.measureText(who).width+6*z);
+    box(lx,t0,ww,7.6*z,3.8*z,t.main);text(who,lx+ww/2,t0+3.8*z,4.7*z,ww-4*z,'#fff','center');
+    const nw=text(p.name,lx+.5,t0+14.6*z,10.6*z,lw-1,INK);
+    if(!mono&&nw+10*z<lw){ctx.save();ctx.translate(lx+nw+(lw-nw)/2+.4,t0+14.2*z);ctx.scale(.84*z,.84*z);ICONS[n%ICONS.length](ctx,t);ctx.restore()}
+    // 패스워드 상자
+    const by=t0+24.6*z,bh=17.4*z;
+    box(lx,by,lw,bh,3.4*z,'#fff',t.main,.9);
+    f(3.7*z);const tw=ctx.measureText('패스워드').width+4.5*z;
+    box(lx+3*z,by-2.9*z,tw,5.6*z,2.8*z,t.main);text('패스워드',lx+3*z+tw/2,by-.1*z,3.7*z,tw,'#fff','center');
+    const cs=[...p.pw],iw=lw-5;let mm=13*z;f(mm);
+    let wd=cs.map(c=>ctx.measureText(c).width),gap=1.2*z,sum=wd.reduce((a,b)=>a+b,0)+gap*(cs.length-1);
+    if(sum>iw){const r=iw/sum;mm*=r;gap*=r;wd=wd.map(v=>v*r);sum=iw;f(mm)}
+    let px=lx+(lw-sum)/2;ctx.textAlign='left';ctx.fillStyle=ctx.strokeStyle=INK;ctx.lineJoin='round';ctx.lineWidth=.42*z;
+    cs.forEach((c,j)=>{const yy=by+bh/2+1.3*z+mm*.35;ctx.fillText(c,px,yy);ctx.strokeText(c,px,yy);px+=wd[j]+gap});
+  });
+  ctx.setTransform(1,0,0,1,0,0);
+}
+
+const needText=()=>people.map(p=>p.name+p.grade+p.cls+p.no+p.pw).join('')+$('title').value+$('url').value+'패스워드카메라로 찍어 접속해요';
+async function fonts(){
+  const t=[...new Set(needText())].join('');
+  const wait=document.fonts.load('20px Jua',t).catch(()=>{});
+  await Promise.race([wait,new Promise(r=>setTimeout(r,6000))]);
+}
+let turn=0;
+async function render(){
+  $('imgs').hidden=true;$('cv').hidden=false;
+  const my=++turn,ps=pages(),n=people.filter(p=>p.on).length;
+  page=Math.max(0,Math.min(page,ps.length-1));
+  $('stat').textContent=sample?'예시 명단 10명':`${n}명, A4 ${ps.length}장`;
+  $('pn').textContent=ps.length?`${page+1} / ${ps.length}`:'0 / 0';
+  $('prev').disabled=page<=0;$('next').disabled=page>=ps.length-1;$('save').disabled=!ps.length;
+  const paint=()=>{const c=$('cv'),k=7;c.width=210*k;c.height=297*k;drawPage(c.getContext('2d'),ps[page]||[],k,makeQR())};
+  paint();await fonts();if(my===turn)paint();
+}
+
+/* ---------- PDF: 300dpi 컬러 무손실 이미지로 저장 ---------- */
+async function deflate(u8){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())}
+async function makePDF(onStep){
+  const k=300/25.4,ps=pages(),qr=makeQR(),c=document.createElement('canvas');c.width=2480;c.height=3508;
+  const ctx=c.getContext('2d',{willReadFrequently:true}),enc=new TextEncoder(),parts=[],off=[];let len=0;
+  const put=d=>{const u=typeof d==='string'?enc.encode(d):d;parts.push(u);len+=u.length};
+  const obj=(i,...d)=>{off[i]=len;put(i+' 0 obj\n');d.forEach(put);put('\nendobj\n')};
+  put('%PDF-1.4\n');put(new Uint8Array([37,226,227,207,211,10]));
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,`<</Type/Pages/Count ${ps.length}/Kids[${ps.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>`);
+  for(let i=0;i<ps.length;i++){
+    onStep(i+1,ps.length);await new Promise(r=>setTimeout(r));
+    drawPage(ctx,ps[i],k,qr);
+    const d=ctx.getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height*3);
+    for(let a=0,b=0;b<g.length;a+=4,b+=3){g[b]=d[a];g[b+1]=d[a+1];g[b+2]=d[a+2]}
+    const z=await deflate(g),n=3+i*3,cmd='q 595.276 0 0 841.89 0 0 cm /I Do Q';
+    obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.276 841.89]/Resources<</XObject<</I ${n+1} 0 R>>>>/Contents ${n+2} 0 R>>`);
+    obj(n+1,`<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Length ${z.length}>>\nstream\n`,z,'\nendstream');
+    obj(n+2,`<</Length ${cmd.length}>>\nstream\n${cmd}\nendstream`);
+  }
+  const x=len,N=3+ps.length*3;
+  put(`xref\n0 ${N}\n0000000000 65535 f \n`+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${N}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+/* 공유 링크로 연 외부 사람에게는 파일 저장이 막혀 있어, A4 이미지를 띄워 직접 저장하게 함 */
+let imgMode=false,urls=[];
+const toImg=()=>{imgMode=true;$('save').textContent='A4 이미지 만들기'};
+window.claude?.use?.('downloads').then(d=>{if(!d)toImg()}).catch(()=>{});
+async function showImages(){
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('imgs').replaceChildren();
+  const ps=pages(),qr=makeQR(),c=document.createElement('canvas');c.width=2480;c.height=3508;
+  for(let i=0;i<ps.length;i++){
+    $('msg').textContent=`${ps.length}장 중 ${i+1}장 만드는 중`;
+    drawPage(c.getContext('2d'),ps[i],300/25.4,qr);
+    const u=URL.createObjectURL(await new Promise(r=>c.toBlob(r,'image/png')));urls.push(u);
+    const im=new Image();im.src=u;im.alt=`로그인 카드 ${i+1}장`;$('imgs').append(im);
+  }
+  $('cv').hidden=true;$('imgs').hidden=false;
+  $('msg').textContent='아래 이미지를 마우스 오른쪽 버튼으로 누르거나(휴대폰은 길게 눌러) 저장한 뒤 A4로 인쇄하세요.';
+}
+$('save').onclick=async()=>{
+  if(!makeQR()){$('msg').textContent='QR에 넣을 주소를 확인해 주세요.';return}
+  $('save').disabled=true;
+  try{
+    await fonts();
+    if(imgMode){await showImages();$('save').disabled=false;return}
+    const blob=await makePDF((a,b)=>$('msg').textContent=`${b}장 중 ${a}장 만드는 중`);
+    const name=(sample?'예시':fileName.replace(/[\\/:*?"<>|]/g,'_'))+'_로그인카드.pdf';
+    if(window.claude?.use){
+      $('msg').textContent='저장을 준비하는 중';const d=await claude.use('downloads');
+      if(!d){toImg();await showImages();$('save').disabled=false;return}
+      await d.save({filename:name,data:blob});
+    }else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+    $('msg').textContent='PDF를 저장했습니다. 인쇄할 때 배율은 100%(실제 크기)로 두세요.';
+  }catch(e){$('msg').textContent='PDF를 저장하지 못했습니다. '+(/[가-힣]/.test(e?.message)?e.message:'취소했거나 저장이 막혔습니다. 다시 눌러 주세요.')}
+  $('save').disabled=false;
+};
+
+/* ---------- 입력 ---------- */
+async function take(file){
+  if(!file)return;
+  try{await openBook(file)}catch(e){$('warn').textContent='파일을 읽지 못했습니다. 암호가 걸려 있지 않은 엑셀이나 CSV인지 확인해 주세요.'}
+}
+$('xls').onchange=e=>{take(e.target.files[0]);e.target.value=''};
+const drop=$('drop');
+addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('on')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.classList.remove('on')});
+addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('on');const f=e.dataTransfer.files[0];if(!f)return;f.type.startsWith('image/')?readQR(f):take(f)});
+$('sheet').onchange=e=>loadSheet(+e.target.value);
+async function readQR(file){
+  if(!file)return;
+  try{
+    const im=await createImageBitmap(file);
+    for(const size of [1000,1600,600]){
+      const s=Math.min(1,size/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+      const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+      if(r?.data){$('url').value=r.data;$('qrmsg').textContent='QR을 읽었습니다. 위 주소로 연결됩니다.';render();return}
+    }
+  }catch{}
+  $('qrmsg').textContent='이미지에서 QR을 찾지 못했습니다. 더 선명한 이미지를 쓰거나 주소를 직접 적어 주세요.';
+}
+$('qrimg').onchange=e=>{readQR(e.target.files[0]);e.target.value=''};
+for(const i of ['url','title'])$(i).oninput=render;
+for(const i of ['per','look','showurl','split'])$(i).onchange=render;
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+$('all').onclick=()=>{people.forEach(p=>p.on=true);drawList();render()};
+$('none').onclick=()=>{people.forEach(p=>p.on=false);drawList();render()};
+
+/* 페이지가 새 버전으로 바뀔 때 카드 설정만 되돌림 (명부·패스워드는 보관하지 않음) */
+const OPT=['url','title','per','look'],CHK=['showurl','split'];
+window.claude?.hot?.snapshot?.(()=>({o:OPT.map(i=>$(i).value),c:CHK.map(i=>$(i).checked)}));
+const start=d=>{if(d?.o){OPT.forEach((i,n)=>{if(d.o[n]!=null)$(i).value=d.o[n]});CHK.forEach((i,n)=>$(i).checked=d.c[n])}drawList();render()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+<script>
+/* 상위 폴더 앱의 서비스 워커와 섞이지 않게 이 폴더 전용으로 등록 */
+{const m=location.pathname.match(/^(.*\/login-card)(\/|$)/);if(m&&'serviceWorker' in navigator)navigator.serviceWorker.register(m[1]+'/sw.js').catch(()=>{})}
+</script>
+</body>
+</html>
