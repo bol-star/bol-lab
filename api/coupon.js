@@ -112,10 +112,25 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'list') {
-      const codes = await one(['ZREVRANGE', 'cp:list', '0', '299']);
-      if (!codes || !codes.length) return send(res, 200, { ok: true, coupons: [] });
+      // view: 'active'(발행한 쿠폰, 최근 300장) 또는 'archive'(보관함, 200장씩)
+      const arch = body.view === 'archive', key = arch ? 'cp:arch' : 'cp:list';
+      const off = arch ? Math.max(0, Math.min(5000, Math.floor(+body.offset || 0))) : 0, lim = arch ? 200 : 300;
+      const [codes, nList, nArch] = await kv([['ZREVRANGE', key, String(off), String(off + lim - 1)], ['ZCARD', 'cp:list'], ['ZCARD', 'cp:arch']]);
+      const total = { list: +nList || 0, arch: +nArch || 0 };
+      if (!codes || !codes.length) return send(res, 200, { ok: true, coupons: [], total, more: false });
       const rows = await kv(codes.map(c => ['HGETALL', 'cp:' + c]));
-      return send(res, 200, { ok: true, coupons: rows.map((r, i) => { const o = toObj(r); return { code: codes[i], t: o.t, n: +o.n, memo: o.memo || '', at: +o.at || 0, usedAt: +o.usedAt || 0, used: !!o.used, canceled: +o.canceled || 0 }; }) });
+      return send(res, 200, { ok: true, total, more: off + codes.length < (arch ? total.arch : total.list), coupons: rows.map((r, i) => { const o = toObj(r); return { code: codes[i], t: o.t, n: +o.n, memo: o.memo || '', at: +o.at || 0, usedAt: +o.usedAt || 0, used: !!o.used, canceled: +o.canceled || 0 }; }) });
+    }
+
+    if (action === 'archive') {
+      // 사용했거나 취소한 쿠폰을 목록에서 보관함으로 옮겨요. 코드 기록은 그대로 남아서 다시 쓸 수 없어요.
+      const codes = [...new Set((Array.isArray(body.codes) ? body.codes : []).map(cleanCode).filter(c => c.length === 6))].slice(0, 300);
+      if (!codes.length) return send(res, 400, { ok: false, msg: '정리할 쿠폰이 없어요.' });
+      const info = await kv(codes.flatMap(c => [['HMGET', 'cp:' + c, 'used', 'canceled'], ['ZSCORE', 'cp:list', c]]));
+      const mv = [];
+      codes.forEach((c, i) => { const f = info[2 * i] || [], sc = info[2 * i + 1]; if (sc != null && (f[0] || f[1])) mv.push([c, sc]); });
+      if (mv.length) await kv([...mv.map(([c, sc]) => ['ZADD', 'cp:arch', String(sc), c]), ['ZREM', 'cp:list', ...mv.map(x => x[0])], ['ZREMRANGEBYRANK', 'cp:arch', '0', '-5001']]);
+      return send(res, 200, { ok: true, moved: mv.length });
     }
 
     if (action === 'cancel') {

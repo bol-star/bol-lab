@@ -51,6 +51,18 @@ td.code{font:700 17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em
 .st{display:inline-block;padding:2px 8px;border-radius:8px;font-size:13px;font-weight:700}
 .st.new{background:rgba(37,86,232,.12);color:var(--accent)}.st.used{background:rgba(43,138,62,.14);color:var(--green)}.st.cancel{background:var(--chip);color:var(--mute)}
 .tbl{overflow-x:auto}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px}
+.tabs button{min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-weight:700}
+.tabs button b{margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:13px}
+.tabs button[aria-selected=true]{border-color:var(--accent);background:var(--accent);color:#fff}.tabs button[aria-selected=true] b{background:rgba(255,255,255,.25)}
+.tabs .arch{margin-left:auto}
+.filt{margin-bottom:4px}.filt input{flex:2 1 200px;min-width:0}.filt select{flex:1 1 180px;min-width:0;min-height:46px;padding:0 10px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
+input[type=search]{min-height:46px;padding:0 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}select:focus{outline:none;border-color:var(--accent)}
+td{padding:6px}.btn.sm{min-height:34px;padding:0 12px;font-size:14px}
+.empty{margin:14px 0;padding:18px;border-radius:12px;background:var(--chip);color:var(--mute);text-align:center}
+.more{justify-content:center;margin-top:10px}
+.tidy{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--chip)}.tidy p{flex:1 1 260px;margin:0;font-size:14px;color:var(--mute)}
+.tidy .btn[data-arm]{box-shadow:inset 0 0 0 2px var(--red);color:var(--red)}
 [hidden]{display:none!important}
 @media print{header,#login,#makeCard,#listCard,.noprint{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0}.coupons{grid-template-columns:repeat(3,1fr);gap:8px}.cp{border-color:#999}}
 </style>
@@ -87,8 +99,13 @@ td.code{font:700 17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em
 
   <section class="card" id="listCard" hidden>
     <div class="row"><h2 style="margin:0;flex:1">발행한 쿠폰</h2><button class="btn soft" id="reload">새로고침</button></div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="쿠폰 상태"></div>
+    <div class="row filt"><input type="search" id="q" placeholder="코드나 메모로 찾기" aria-label="코드나 메모로 찾기" autocomplete="off"><select id="memoF" aria-label="메모로 고르기"></select></div>
     <p class="hint" id="sum"></p>
     <div class="tbl"><table><thead><tr><th>코드</th><th>선물</th><th>메모</th><th>만든 때</th><th>상태</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+    <p class="empty" id="empty" hidden></p>
+    <div class="row more"><button class="btn soft" id="more" hidden></button></div>
+    <div class="tidy" id="tidy" hidden><p id="tidyTxt"></p><button class="btn ghost" id="tidyBtn">정리하기</button></div>
   </section>
 </main>
 <script>
@@ -138,13 +155,53 @@ $('#make').onclick=async()=>{const n=Math.round(+$('#n').value),count=Math.round
 $('#print').onclick=()=>window.print();
 $('#copy').onclick=async()=>{const t=last.map(c=>`${c.code}  ${gname(c.t,c.n)}${c.memo?'  ('+c.memo+')':''}`).join('\n');try{await navigator.clipboard.writeText(t);$('#copy').textContent='복사했어요!'}catch(e){$('#copy').textContent='복사 실패'}setTimeout(()=>$('#copy').textContent='코드 복사',1800)};
 const fmt=ms=>{if(!ms)return '';const d=new Date(ms);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
-async function loadList(){const tb=$('#list');try{const j=await call('list');const L=j.coupons;
-    const used=L.filter(c=>c.used).length,cn=L.filter(c=>c.canceled&&!c.used).length;$('#sum').textContent=L.length?`모두 ${L.length}장 · 사용함 ${used} · 사용 전 ${L.length-used-cn} · 취소 ${cn}`:'아직 만든 쿠폰이 없어요.';
-    tb.innerHTML=L.map(c=>`<tr><td class="code">${c.code}</td><td>${esc(gname(c.t,c.n))}</td><td>${esc(c.memo)}</td><td>${fmt(c.at)}</td><td>${c.used?`<span class="st used">사용함 · ${fmt(c.usedAt)}</span>`:c.canceled?'<span class="st cancel">취소됨</span>':'<span class="st new">사용 전</span>'}</td><td>${!c.used&&!c.canceled?`<button class="btn ghost" data-cancel="${c.code}">취소</button>`:''}</td></tr>`).join('')}
+/* ---------- 발행한 쿠폰 목록: 상태 탭 · 찾기 · 메모 고르기 · 30장씩 보기 · 보관함 ---------- */
+const PAGE=30,VK='bol-admin-view';
+let L=[],A=null,aMore=false,tot={list:0,arch:0},view='new',shown=PAGE;
+try{view=localStorage.getItem(VK)||'new'}catch(e){}
+const stOf=c=>c.used?'used':c.canceled?'cancel':'new';
+const TABS=[['new','사용 전'],['used','사용함'],['cancel','취소'],['all','전체'],['arch','보관함']];
+const memoKey=c=>c.memo||'\u0000';
+function base(){return view==='arch'?(A||[]):L}
+function filtered(src,ignoreStatus){const q=$('#q').value.trim().toUpperCase(),m=$('#memoF').value;
+  return src.filter(c=>(!m||memoKey(c)===m)&&(!q||c.code.includes(q.replace(/[^A-Z0-9]/g,'')||'\u0001')||(c.memo||'').toUpperCase().includes(q))&&(ignoreStatus||view==='all'||view==='arch'||stOf(c)===view))}
+function renderMemo(){const sel=$('#memoF'),cur=sel.value,src=base(),g=new Map();
+  for(const c of src){const k=memoKey(c);const o=g.get(k)||{n:0,u:0,at:0};o.n++;if(c.used)o.u++;o.at=Math.max(o.at,c.at);g.set(k,o)}
+  const ks=[...g].sort((a,b)=>b[1].at-a[1].at);
+  sel.innerHTML=`<option value="">메모 전체</option>`+ks.map(([k,o])=>`<option value="${esc(k)}">${k==='\u0000'?'(메모 없음)':esc(k)} · ${o.n}장${o.u?` (사용 ${o.u})`:''}</option>`).join('');
+  sel.value=g.has(cur)?cur:''}
+function renderTabs(){const src=filtered(L,true),cnt={new:0,used:0,cancel:0};src.forEach(c=>cnt[stOf(c)]++);cnt.all=src.length;
+  $('#tabs').innerHTML=TABS.map(([k,t])=>`<button type="button" role="tab" data-v="${k}" aria-selected="${k===view}"${k==='arch'?' class="arch"':''}>${t}<b>${k==='arch'?tot.arch:cnt[k]}</b></button>`).join('')}
+function row(c){const st=stOf(c);return `<tr><td class="code">${c.code}</td><td>${esc(gname(c.t,c.n))}</td><td>${esc(c.memo)}</td><td>${fmt(c.at)}</td><td>${st==='used'?`<span class="st used">사용함 · ${fmt(c.usedAt)}</span>`:st==='cancel'?'<span class="st cancel">취소됨</span>':'<span class="st new">사용 전</span>'}</td><td>${st==='new'&&view!=='arch'?`<button class="btn ghost sm" data-cancel="${c.code}">취소</button>`:''}</td></tr>`}
+function renderList(){renderTabs();const rows=filtered(base()),q=$('#q').value.trim(),m=$('#memoF').value,shownRows=rows.slice(0,shown);
+  $('#list').innerHTML=shownRows.map(row).join('');
+  const tname=(TABS.find(t=>t[0]===view)||[,''])[1];
+  let sum=view==='arch'?`보관함 ${tot.arch}장${A&&A.length<tot.arch?` 중 ${A.length}장을 불러왔어요`:''} · 사용했거나 취소해서 정리한 쿠폰이에요.`:`${tname} ${rows.length}장${q||m?' (찾은 결과)':''}`;
+  if(view!=='arch'&&tot.list>L.length)sum+=` · 최근 ${L.length}장만 보여요. 아래 「정리하기」를 하면 지난 쿠폰도 보여요.`;
+  $('#sum').textContent=sum;
+  const em=$('#empty');em.hidden=rows.length>0||(view==='arch'&&A===null);
+  em.textContent=q||m?'찾는 쿠폰이 없어요. 찾는 말이나 메모를 바꿔 보세요.':view==='new'?'아직 안 쓴 쿠폰이 없어요.':view==='arch'?'보관함이 비어 있어요.':tot.arch&&(view==='used'||view==='cancel')?'정리한 쿠폰은 「보관함」에서 볼 수 있어요.':'해당하는 쿠폰이 없어요.';
+  const mb=$('#more'),left=rows.length-shownRows.length;
+  if(left>0){mb.hidden=false;mb.dataset.k='page';mb.textContent=`${Math.min(PAGE,left)}장 더 보기 (남은 ${left}장)`}
+  else if(view==='arch'&&aMore){mb.hidden=false;mb.dataset.k='load';mb.textContent='보관함에서 더 불러오기'}else mb.hidden=true;
+  const done=L.filter(c=>c.used||c.canceled),td=$('#tidy');td.hidden=view==='arch'||!done.length;
+  if(done.length){$('#tidyTxt').textContent=`사용했거나 취소한 쿠폰 ${done.length}장을 보관함으로 옮기면 목록이 짧아져요. 옮겨도 그 코드는 다시 쓸 수 없고, 「보관함」에서 언제든 볼 수 있어요.`;const tb=$('#tidyBtn');if(!tb.dataset.arm)tb.textContent=`${done.length}장 정리하기`}}
+async function loadList(){try{const j=await call('list');L=j.coupons||[];tot=j.total||{list:L.length,arch:0};if(view==='arch'){A=null;await loadArch(0);return}renderMemo();renderList()}
+  catch(e){$('#sum').textContent=e.message;if(e.status===401)show(false)}}
+async function loadArch(off){$('#sum').textContent='보관함을 불러오는 중…';try{const j=await call('list',{view:'archive',offset:off});const rows=j.coupons||[];A=off?(A||[]).concat(rows):rows;aMore=!!j.more;tot=j.total||tot;renderMemo();renderList()}
   catch(e){$('#sum').textContent=e.message;if(e.status===401)show(false)}}
 $('#reload').onclick=loadList;
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b||b.dataset.v===view)return;const was=view;view=b.dataset.v;shown=PAGE;try{localStorage.setItem(VK,view)}catch(_){}
+  if((was==='arch')!==(view==='arch'))$('#memoF').value='';if(view==='arch'&&A===null){renderList();loadArch(0)}else{renderMemo();renderList()}});
+$('#q').addEventListener('input',()=>{shown=PAGE;renderList()});
+$('#memoF').addEventListener('change',()=>{shown=PAGE;renderList()});
+$('#more').onclick=()=>{if($('#more').dataset.k==='load')loadArch((A||[]).length);else{shown+=PAGE;renderList()}};
 $('#list').addEventListener('click',async e=>{const b=e.target.closest('[data-cancel]');if(!b)return;if(!b.dataset.arm){b.dataset.arm='1';b.textContent='한 번 더 누르면 취소';setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent='취소'}},3000);return}
   b.disabled=true;try{await call('cancel',{code:b.dataset.cancel});loadList()}catch(err){b.textContent=err.message;b.disabled=false}});
+$('#tidyBtn').onclick=async()=>{const b=$('#tidyBtn'),codes=L.filter(c=>c.used||c.canceled).map(c=>c.code);if(!codes.length)return;
+  if(!b.dataset.arm){b.dataset.arm='1';b.textContent='한 번 더 누르면 정리해요';setTimeout(()=>{if(b.isConnected&&b.dataset.arm){delete b.dataset.arm;renderList()}},3500);return}
+  delete b.dataset.arm;b.disabled=true;b.textContent='정리하는 중…';
+  try{const j=await call('archive',{codes});A=null;$('#tidyTxt').textContent=`${j.moved}장을 보관함으로 옮겼어요.`;await loadList()}catch(err){$('#tidyTxt').textContent=err.message}finally{b.disabled=false}};
 renderTypes();if(pin)login(pin);else show(false);
 </script>
 </body>
